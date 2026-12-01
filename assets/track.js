@@ -1,10 +1,16 @@
-// FUGR / track.js — what visitors do on the page, reported to Google Analytics 4.
+// FUGR / track.js — what visitors do on the page, reported to Google Analytics 4 and Google Ads.
 //
 // ┌──────────────────────────────────────────────────────────────────────────────────────────────┐
-// │ TO SWITCH TRACKING ON: paste the GA4 Measurement ID between the quotes on the line below.    │
-// │ It looks like G-XXXXXXXXXX. While the quotes are empty nothing is loaded and nothing is sent. │
+// │ TO SWITCH GA4 ON: paste the GA4 Measurement ID between the quotes on the line below.         │
+// │ It looks like G-XXXXXXXXXX. While these quotes are empty, nothing is loaded or sent to GA4.  │
 // └──────────────────────────────────────────────────────────────────────────────────────────────┘
 var FUGR_GA4_ID = "";
+
+// Google Ads (account 694-962-9001): the Google tag, and the conversion "WhatsApp or email click",
+// counted when someone who came from an ad presses a WhatsApp or email button.
+// Empty quotes on the first line switch Google Ads tracking off.
+var FUGR_ADS_TAG_ID = "AW-18604266536";
+var FUGR_ADS_CONVERSION = "AW-18604266536/Hxu-CLrjsMIdEKiomqdF";
 
 // Events sent (GA4 > Reports > Engagement > Events):
 //   whatsapp_click   a WhatsApp button or link was pressed. Mark this one as a key event in GA4.
@@ -20,16 +26,31 @@ var FUGR_GA4_ID = "";
   function gtag() { window.dataLayer.push(arguments); }
   window.gtag = window.gtag || gtag;
 
-  var on = /^G-[A-Z0-9]{6,}$/.test(FUGR_GA4_ID);
-  if (on) {
+  var load = function (src) {
     var s = document.createElement("script");
     s.async = true;
-    s.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(FUGR_GA4_ID);
+    s.src = src;
     document.head.appendChild(s);
+  };
+  var on = /^G-[A-Z0-9]{6,}$/.test(FUGR_GA4_ID);
+  var ads = /^AW-\d+$/.test(FUGR_ADS_TAG_ID) && FUGR_ADS_CONVERSION.indexOf(FUGR_ADS_TAG_ID + "/") === 0;
+  if (on || ads) {   // the Google tag is loaded once, then each account is switched on with its own config
+    load("https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(on ? FUGR_GA4_ID : FUGR_ADS_TAG_ID));
     window.gtag("js", new Date());
-    window.gtag("config", FUGR_GA4_ID);
   }
-  var send = function (name, params) { window.gtag("event", name, params || {}); };
+  if (on) window.gtag("config", FUGR_GA4_ID);
+  if (ads) window.gtag("config", FUGR_ADS_TAG_ID);
+
+  // GA4 events go to GA4 only, so Google Ads receives nothing but the conversion
+  var send = function (name, params) {
+    if (!on) return;
+    params = params || {};
+    params.send_to = FUGR_GA4_ID;
+    window.gtag("event", name, params);
+  };
+  var convert = function () {
+    if (ads) window.gtag("event", "conversion", { send_to: FUGR_ADS_CONVERSION });
+  };
 
   // Where on the page a link sits
   var where = function (el) {
@@ -55,8 +76,10 @@ var FUGR_GA4_ID = "";
     if (href.indexOf("wa.me/") !== -1) {
       var intent = /bring%20a%20pet%20into%20Malaysia/i.test(href) ? "entering_malaysia" : /eligibility%20check/i.test(href) ? "leaving_malaysia" : "general";
       send("whatsapp_click", { cta_location: where(a), cta_intent: intent, cta_text: words(a) });
+      convert();
     } else if (href.indexOf("mailto:") === 0) {
       send("email_click", { cta_location: where(a) });
+      convert();
     }
   });
 
